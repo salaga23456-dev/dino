@@ -1,0 +1,50 @@
+name: Build RPK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '*.zip'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build projects
+        run: |
+          shopt -s nullglob
+          found=0
+          mkdir -p artifacts_rpk
+          for z in *.zip; do
+            found=1
+            base="${z%.zip}"
+            base="${base// /_}"
+            mkdir -p "out/$base"
+            unzip -o "$z" -d "out/$base"
+            echo "=== Building $z ==="
+            (
+              cd "out/$base"
+              ls -la
+              npm install --no-audit --no-fund
+              npx --yes aiot build || npx --yes aiot release || true
+            )
+            find "out/$base" -name "*.rpk" -not -path "*/node_modules/*" -exec cp -v {} "artifacts_rpk/" \;
+          done
+          if [ "$found" = 0 ]; then
+            echo "No zip files in repo root"
+            exit 1
+          fi
+          ls -la artifacts_rpk
+      - name: Upload RPK
+        uses: actions/upload-artifact@v4
+        with:
+          name: rpk-build
+          path: artifacts_rpk/*.rpk
+          if-no-files-found: error
